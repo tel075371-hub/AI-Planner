@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><script>
+const KEY="ai-student-planner-v2";
+let last="",chatOpen=null;
+const page=window.parent.document;
+const chat=()=>page.querySelector(".pixel-open");
+// Escape shrinks a full-screen chat, then closes it, unless a calendar or a list is open above it.
+function onKey(event){
+ if(event.key==="Escape"&&chat()&&!page.querySelector('[data-baseweb="popover"],[data-testid="stPopoverBody"]'))
+  page.querySelector(page.querySelector(".pixel-full")&&window.parent.innerWidth>=768?".st-key-pixel_resize button":".st-key-pixel_close button").click();
+}
+try{page.addEventListener("keydown",onKey);window.addEventListener("pagehide",()=>page.removeEventListener("keydown",onKey));}catch(e){}
+function moveFocus(open){
+ // On a phone the keyboard would cover the conversation, so only a mouse user gets the cursor in the field.
+ if(chatOpen!==null&&open!==chatOpen){
+  if(!open)page.querySelector(".st-key-pixel_toggle button").focus({preventScroll:true});
+  else if(window.parent.matchMedia("(pointer: fine)").matches)setTimeout(()=>{if(chat())page.querySelector(".st-key-pixel_input textarea").focus({preventScroll:true});},60);
+ }
+ chatOpen=open;
+}
+// Streamlit keeps its own light or dark theme and reads it only when the page loads.
+const THEMES={"Светлая":"Light","Тёмная":"Dark","Авто":"System"};
+function setTheme(name){
+ const host=window.parent,key="stActiveTheme-"+host.location.pathname+"-v2",want=JSON.stringify(THEMES[name]||"Light");
+ const had=localStorage.getItem(key)||'"System"';
+ if(had===want)return false;
+ localStorage.setItem(key,want);
+ const dark=(value)=>value==='"Dark"'||value==='"System"'&&host.matchMedia("(prefers-color-scheme: dark)").matches;
+ if(dark(had)===dark(want)||sessionStorage.getItem("planner-theme")===want)return false;
+ sessionStorage.setItem("planner-theme",want);
+ host.location.reload();
+ return true;
+}
+function send(value){window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setComponentValue",value:value},"*");}
+window.addEventListener("message",(event)=>{
+ const msg=event.data;
+ if(msg.type!=="streamlit:render")return;
+ const args=msg.args||{};
+ try {
+  if(args.mode==="read"){
+   const raw=localStorage.getItem(KEY);
+   const data=raw?JSON.parse(raw):null;
+   let reloading=false;
+   try{reloading=setTheme(data&&data.ui_theme);}catch(e){}
+   if(!reloading)send({kind:"loaded",data:data,page:sessionStorage.getItem("planner-page")});
+  } else if(args.mode==="write" && args.data){
+   // A new section opens from its top, not from where the previous one was scrolled.
+   if(args.page!==sessionStorage.getItem("planner-page")){
+    sessionStorage.setItem("planner-page",args.page);
+    try{window.parent.document.querySelector('[data-testid="stMain"]').scrollTop=0;}catch(e){}
+   }
+   try{moveFocus(!!args.chat_open);}catch(e){}
+   const encoded=JSON.stringify(args.data);
+   if(encoded!==last){localStorage.setItem(KEY,encoded);last=encoded;}
+   try{if(args.theme)setTheme(args.theme);}catch(e){}
+  }
+ }catch(e){send({kind:"error",message:String(e)});}
+ window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:0},"*");
+});
+window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:componentReady",apiVersion:1},"*");
+window.parent.postMessage({isStreamlitMessage:true,type:"streamlit:setFrameHeight",height:0},"*");
+</script></body></html>
